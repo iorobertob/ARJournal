@@ -15,6 +15,8 @@ urlpatterns = [
     path('submit/<int:pk>/bibtex/', wysiwyg_views.wysiwyg_bibtex_import, name='wysiwyg_bibtex_import'),
     path('submit/<int:pk>/metadata/save/', wysiwyg_views.wysiwyg_metadata_save, name='wysiwyg_metadata_save'),
     path('submission/<int:pk>/', views.submission_detail, name='submission_detail'),
+    # Author read-only preview of the rendered article (no PDF/download)
+    path('submission/<int:pk>/preview/', views.article_preview, name='author_article_preview'),
     # Correction after screening return (single step)
     path('submit/<int:pk>/correct/', views.resubmit_after_screening, name='resubmit_after_screening'),
     # Resubmission wizard (post-review revision)

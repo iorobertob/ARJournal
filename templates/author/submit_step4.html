@@ -37,6 +37,7 @@
       {% else %}
       <a href="{% url 'submission_step3' submission.pk revision.pk %}" class="btn btn--secondary">← Back</a>
       {% endif %}
+      <a href="{% url 'author_article_preview' submission.pk %}" target="_blank" rel="noopener" class="btn btn--outline">Preview article ↗</a>
       <button type="submit" class="btn btn--primary">Submit Manuscript ↗</button>
     </div>
   </form>

@@ -20,6 +20,7 @@
       {% elif returned_from_screening %}
       <a href="{% url 'resubmit_after_screening' submission.pk %}" class="btn btn--primary">Correct &amp; Resubmit →</a>
       {% endif %}
+      <a href="{% url 'author_article_preview' submission.pk %}" class="btn btn--outline">Preview article ↗</a>
     </div>
   </div>
 

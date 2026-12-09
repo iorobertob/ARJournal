@@ -303,6 +303,64 @@ def submission_detail(request, pk):
     })
 
 
+@login_required
+def article_preview(request, pk):
+    """Author-facing read-only preview: how the submission will look once published.
+
+    Scoped to the submission's own author (editorial users may also view). It
+    renders the same canonical document as the public article page — built on
+    demand for BOTH uploaded .tex and WYSIWYG submissions — so authors can proof
+    layout, citations and the auto-generated reference list before finalizing.
+
+    Deliberately offers NO PDF or file download: an unapproved manuscript must
+    never leave the platform as a shareable file. Login + ownership only.
+    """
+    submission = get_object_or_404(Submission, pk=pk)
+    if submission.author != request.user and not request.user.has_editorial_access():
+        return render(request, '403.html',
+                      {'message': 'You do not have access to this submission.'}, status=403)
+
+    revision = submission.get_current_revision()
+    canonical_doc_obj = None
+    preview_error = None
+    if revision:
+        try:
+            canonical_doc_obj = revision.canonical_document
+        except Exception:
+            canonical_doc_obj = None
+        if canonical_doc_obj is None:
+            # Build the canonical document on demand (handles .tex and WYSIWYG).
+            try:
+                from apps.production.tasks import ingest_submission
+                ingest_submission(revision.pk)
+                revision.refresh_from_db()
+                try:
+                    canonical_doc_obj = revision.canonical_document
+                except Exception:
+                    canonical_doc_obj = None
+            except Exception as e:
+                preview_error = str(e)
+
+    article_html = None
+    toc = []
+    if canonical_doc_obj:
+        from apps.documents.renderers.html_renderer import render_html, build_toc
+        try:
+            article_html = render_html(canonical_doc_obj.data, revision=revision,
+                                       reviewer_mode=False)
+            toc = build_toc(canonical_doc_obj.data)
+        except Exception as e:
+            preview_error = preview_error or str(e)
+
+    return render(request, 'author/article_preview.html', {
+        'submission': submission,
+        'revision': revision,
+        'article_html': article_html,
+        'toc': toc,
+        'preview_error': preview_error,
+    })
+
+
 # ── Resubmission wizard ───────────────────────────────────────────────────────
 
 _RESUBMITTABLE = {SubmissionStatus.REVISION_REQUESTED}

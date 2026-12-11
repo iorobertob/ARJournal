@@ -8,11 +8,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Multi-author submissions — Stage 1 (byline model + management UI).** New
+  `SubmissionAuthor` model records the ordered list of co-authors/contributors on
+  a submission, distinct from `Submission.author` (the submitter/owner). Each row
+  can link to a registered account (matched by email) or hold external details
+  (name/email/affiliation/ORCID), with a per-author `confirmation_status` and a
+  stored `confirmation_token` for the forthcoming invite/accept flow. Authors
+  manage the list at `/author/submission/<id>/authors/` (owner-only; add, link,
+  reorder, mark corresponding, remove), reachable from the submission detail page
+  and the metadata step. Migration `0008_submissionauthor` + data migration
+  `0009_backfill_submission_authors` seed every existing submission's submitter as
+  author #1. *Later stages:* co-author confirmation emails (Stage 2); byline on
+  the published article, Crossref deposit and blind-review redaction from this
+  list (Stage 3). Until then the list is editorial-facing only and does not change
+  the public page.
+- **Author article preview.** Authors can preview the fully rendered article —
+  as it will look when published, including the auto-generated References list —
+  at `/author/submission/<id>/preview/`, from the submission detail page and the
+  final submission step. Works for both `.tex` and WYSIWYG submissions. Login +
+  own-submission only, with **no PDF or download**, so unapproved manuscripts
+  cannot leave the platform as a file.
 - **FK Grotesk Neue web fonts now active.** Converted the licensed OTF files to
   `woff2` and committed them to `static/fonts/fk-grotesk-neue/` (the path the
   `@font-face` rules already point to). Previously the font files lived only in
   the gitignored `static/fonts/FONT/` folder, so they were never deployed and the
   site fell back to Space Grotesk.
+
+### Fixed
+- **LaTeX rendering in titles, tables and the abstract.** Section titles with an
+  inline command (e.g. `\section{\emph{Palimpsest}: Naming…}`) were truncated at
+  the first `}` and shown as raw LaTeX; table cells leaked the column spec into
+  the first header and printed `\citep{…}` literally; the abstract rendered raw
+  `\emph{}`. These now parse to proper inline nodes so emphasis renders and
+  citations become real links, and the tabular column spec is brace-balanced.
+  Existing articles need a re-ingest (`python manage.py reingest_submissions`) to
+  pick up the fix.
+- Escape the bibliography `pages` field in the HTML renderer (previously the one
+  unescaped reference field — a stored-XSS vector).
 
 ## [1.1.0] - 2026-10-04
 

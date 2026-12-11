@@ -17,6 +17,8 @@ urlpatterns = [
     path('submission/<int:pk>/', views.submission_detail, name='submission_detail'),
     # Author read-only preview of the rendered article (no PDF/download)
     path('submission/<int:pk>/preview/', views.article_preview, name='author_article_preview'),
+    # Multi-author byline management (co-authors / contributors)
+    path('submission/<int:pk>/authors/', views.manage_authors, name='manage_authors'),
     # Correction after screening return (single step)
     path('submit/<int:pk>/correct/', views.resubmit_after_screening, name='resubmit_after_screening'),
     # Resubmission wizard (post-review revision)

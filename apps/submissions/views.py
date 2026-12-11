@@ -361,6 +361,99 @@ def article_preview(request, pk):
     })
 
 
+@login_required
+def manage_authors(request, pk):
+    """Stage 1 of multi-author support: the submitter manages the byline list of
+    co-authors (``SubmissionAuthor`` rows) on their own submission.
+
+    Owner-only. A co-author can be linked to an existing account (matched by
+    email) or stored as external details (name / email / affiliation / ORCID).
+    The invite/accept confirmation flow is a later stage — here a linked account
+    is marked PENDING and an external entry UNREGISTERED. The byline render,
+    Crossref deposit and blind-review redaction that will consume this list also
+    come later, so editing it does not yet change the public article.
+    """
+    from django.contrib.auth import get_user_model
+    from .models import SubmissionAuthor, AuthorConfirmationStatus
+    User = get_user_model()
+
+    sub = get_object_or_404(Submission, pk=pk, author=request.user)
+    editable = (sub.status in {SubmissionStatus.DRAFT, SubmissionStatus.REVISION_REQUESTED}
+                or sub.is_returned_to_author)
+
+    # Guarantee the submitter is on the byline (migration backfills existing
+    # submissions; this covers ones created afterwards or via other paths).
+    if not sub.authorships.exists():
+        SubmissionAuthor.objects.create(
+            submission=sub, user=sub.author,
+            full_name=sub.author.display_name, email=sub.author.email,
+            order=0, is_corresponding=True,
+            confirmation_status=AuthorConfirmationStatus.ACCEPTED,
+            confirmed_at=timezone.now(),
+        )
+
+    if request.method == 'POST':
+        if not editable:
+            messages.error(request, 'The author list can only be edited while the submission is a draft or under revision.')
+            return redirect('manage_authors', pk=sub.pk)
+        action = request.POST.get('action', '')
+        if action == 'add':
+            full_name = request.POST.get('full_name', '').strip()
+            email = request.POST.get('email', '').strip()
+            affiliation = request.POST.get('affiliation', '').strip()
+            orcid = request.POST.get('orcid', '').strip()
+            if not (full_name or email):
+                messages.error(request, 'Enter at least a name or an email for the co-author.')
+            else:
+                linked = User.objects.filter(email__iexact=email).first() if email else None
+                existing_orders = list(sub.authorships.values_list('order', flat=True))
+                next_order = (max(existing_orders) + 1) if existing_orders else 0
+                SubmissionAuthor.objects.create(
+                    submission=sub,
+                    user=linked,
+                    full_name=full_name or (linked.display_name if linked else ''),
+                    email=email,
+                    affiliation=affiliation,
+                    orcid=orcid or (linked.orcid_id if linked else ''),
+                    order=next_order,
+                    confirmation_status=(AuthorConfirmationStatus.PENDING if linked
+                                         else AuthorConfirmationStatus.UNREGISTERED),
+                )
+                messages.success(request, f'Added {full_name or email} to the author list.')
+        elif action == 'remove':
+            a = sub.authorships.filter(pk=request.POST.get('author_id')).first()
+            if a and a.user_id == sub.author_id:
+                messages.error(request, 'The submitting author cannot be removed from the byline.')
+            elif a:
+                a.delete()
+                messages.success(request, 'Co-author removed.')
+        elif action in ('move_up', 'move_down'):
+            a_id = request.POST.get('author_id')
+            ordered = list(sub.authorships.all())
+            idx = next((i for i, x in enumerate(ordered) if str(x.pk) == str(a_id)), None)
+            if idx is not None:
+                target = idx - 1 if action == 'move_up' else idx + 1
+                if 0 <= target < len(ordered):
+                    ordered[idx], ordered[target] = ordered[target], ordered[idx]
+                    for i, x in enumerate(ordered):
+                        if x.order != i:
+                            x.order = i
+                            x.save(update_fields=['order', 'updated_at'])
+        elif action == 'set_corresponding':
+            a = sub.authorships.filter(pk=request.POST.get('author_id')).first()
+            if a:
+                sub.authorships.update(is_corresponding=False)
+                a.is_corresponding = True
+                a.save(update_fields=['is_corresponding', 'updated_at'])
+        return redirect('manage_authors', pk=sub.pk)
+
+    return render(request, 'author/authors.html', {
+        'submission': sub,
+        'authors': sub.authorships.select_related('user').all(),
+        'can_edit': editable,
+    })
+
+
 # ── Resubmission wizard ───────────────────────────────────────────────────────
 
 _RESUBMITTABLE = {SubmissionStatus.REVISION_REQUESTED}

@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Authors — {{ submission.title|truncatechars:50 }} — {{ journal.name }}{% endblock %}
+{% block body_class %}dashboard{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">{% endblock %}
+
+{% block content %}
+<div class="submission-detail container">
+  <div class="submission-detail__header">
+    <p><a href="{% url 'submission_detail' submission.pk %}">← Back to submission</a></p>
+    <h1>Authors &amp; contributors</h1>
+    <p style="color:var(--color-muted);margin-top:var(--spacing-2);">{{ submission.title }}</p>
+  </div>
+
+  <div class="jadmin-card" style="padding:var(--spacing-4) var(--spacing-6);margin-bottom:var(--spacing-6);border-left:3px solid var(--color-orange);">
+    <p style="margin:0;">List everyone credited on this article, in byline order. Link a co-author
+      to their account by entering the email they registered with, or add their details directly
+      if they don't have an account.</p>
+    <p style="margin:var(--spacing-2) 0 0;color:var(--color-muted);font-size:var(--size-sm);">
+      Co-authors will later be asked to confirm their authorship by email, and the byline will then
+      appear on the published article. For now this list is saved with your submission for the
+      editors; it does not yet change the public page.</p>
+  </div>
+
+  {% if messages %}
+    {% for m in messages %}
+    <div class="jadmin-card" style="padding:var(--spacing-3) var(--spacing-6);margin-bottom:var(--spacing-4);">{{ m }}</div>
+    {% endfor %}
+  {% endif %}
+
+  <!-- ── Current author list ─────────────────────────────────────── -->
+  <div class="jadmin-card" style="padding:var(--spacing-4) var(--spacing-6);margin-bottom:var(--spacing-6);">
+    {% if authors %}
+    <table style="width:100%;border-collapse:collapse;">
+      <thead>
+        <tr style="text-align:left;border-bottom:1px solid var(--color-border);">
+          <th style="padding:var(--spacing-2) var(--spacing-3);">#</th>
+          <th style="padding:var(--spacing-2) var(--spacing-3);">Author</th>
+          <th style="padding:var(--spacing-2) var(--spacing-3);">Affiliation</th>
+          <th style="padding:var(--spacing-2) var(--spacing-3);">Status</th>
+          {% if can_edit %}<th style="padding:var(--spacing-2) var(--spacing-3);">Actions</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in authors %}
+        <tr style="border-bottom:1px solid var(--color-border);vertical-align:top;">
+          <td style="padding:var(--spacing-3);">{{ forloop.counter }}</td>
+          <td style="padding:var(--spacing-3);">
+            <strong>{{ a.display_name }}</strong>
+            {% if a.is_corresponding %}<span class="filter-tag" style="margin-left:var(--spacing-2);">Corresponding</span>{% endif %}
+            {% if a.user_id %}<div style="font-size:var(--size-xs);color:var(--color-muted);">Linked account</div>{% endif %}
+            {% if a.email %}<div style="font-size:var(--size-xs);color:var(--color-muted);">{{ a.email }}</div>{% endif %}
+            {% if a.orcid %}<div style="font-size:var(--size-xs);color:var(--color-muted);">ORCID: {{ a.orcid }}</div>{% endif %}
+          </td>
+          <td style="padding:var(--spacing-3);">{{ a.display_affiliation|default:"—" }}</td>
+          <td style="padding:var(--spacing-3);">{{ a.get_confirmation_status_display }}</td>
+          {% if can_edit %}
+          <td style="padding:var(--spacing-3);">
+            <div style="display:flex;gap:var(--spacing-2);flex-wrap:wrap;align-items:center;">
+              <form method="post" style="display:inline;">{% csrf_token %}
+                <input type="hidden" name="action" value="move_up"><input type="hidden" name="author_id" value="{{ a.pk }}">
+                <button type="submit" class="btn btn--secondary" {% if forloop.first %}disabled{% endif %} title="Move up">↑</button>
+              </form>
+              <form method="post" style="display:inline;">{% csrf_token %}
+                <input type="hidden" name="action" value="move_down"><input type="hidden" name="author_id" value="{{ a.pk }}">
+                <button type="submit" class="btn btn--secondary" {% if forloop.last %}disabled{% endif %} title="Move down">↓</button>
+              </form>
+              {% if not a.is_corresponding %}
+              <form method="post" style="display:inline;">{% csrf_token %}
+                <input type="hidden" name="action" value="set_corresponding"><input type="hidden" name="author_id" value="{{ a.pk }}">
+                <button type="submit" class="btn btn--secondary">Set corresponding</button>
+              </form>
+              {% endif %}
+              {% if a.user_id != submission.author_id %}
+              <form method="post" style="display:inline;"
+                    data-confirm="Remove {{ a.display_name }} from the author list?" data-confirm-ok="Remove">{% csrf_token %}
+                <input type="hidden" name="action" value="remove"><input type="hidden" name="author_id" value="{{ a.pk }}">
+                <button type="submit" class="btn btn--secondary">Remove</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p style="margin:0;color:var(--color-muted);">No authors listed yet.</p>
+    {% endif %}
+  </div>
+
+  <!-- ── Add a co-author ─────────────────────────────────────────── -->
+  {% if can_edit %}
+  <div class="jadmin-card" style="padding:var(--spacing-4) var(--spacing-6);">
+    <h2 style="margin-top:0;">Add a co-author</h2>
+    <form method="post" class="form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="add">
+      <div class="form__group">
+        <label class="form__label" for="full_name">Full name</label>
+        <input class="form__input" type="text" id="full_name" name="full_name" placeholder="e.g. Jane Doe">
+      </div>
+      <div class="form__group">
+        <label class="form__label" for="email">Email</label>
+        <input class="form__input" type="email" id="email" name="email"
+               placeholder="If they have an account, use the email they registered with — we'll link it.">
+      </div>
+      <div class="form__group">
+        <label class="form__label" for="affiliation">Affiliation</label>
+        <input class="form__input" type="text" id="affiliation" name="affiliation" placeholder="Institution / department">
+      </div>
+      <div class="form__group">
+        <label class="form__label" for="orcid">ORCID (optional)</label>
+        <input class="form__input" type="text" id="orcid" name="orcid" placeholder="0000-0000-0000-0000">
+      </div>
+      <div class="form__actions">
+        <button type="submit" class="btn btn--primary">Add co-author</button>
+      </div>
+    </form>
+  </div>
+  {% else %}
+  <p style="color:var(--color-muted);">The author list can be edited while the submission is a draft or under revision.</p>
+  {% endif %}
+</div>
+{% endblock %}

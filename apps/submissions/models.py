@@ -147,6 +147,75 @@ class RevisionSource(models.TextChoices):
     WYSIWYG = 'wysiwyg', 'WYSIWYG Editor'
 
 
+class AuthorConfirmationStatus(models.TextChoices):
+    UNREGISTERED = 'unregistered', 'Not a registered user'
+    PENDING = 'pending', 'Invited – awaiting confirmation'
+    ACCEPTED = 'accepted', 'Confirmed'
+    DECLINED = 'declined', 'Declined'
+
+
+class SubmissionAuthor(models.Model):
+    """A listed author (contributor) on a submission's byline.
+
+    Distinct from ``Submission.author``, which is the submitter/owner that
+    controls the submission. A submission may have several ``SubmissionAuthor``
+    rows, ordered for the byline. Each may be linked to a registered ``user``
+    (so their public profile / author page can be shown) or stored as external
+    details for a co-author without an account.
+
+    ``confirmation_status`` records whether the co-author has confirmed
+    authorship. The invite/accept flow (emails + the tokenised confirm link) is
+    a later stage; ``confirmation_token`` is stored now so that flow is a
+    drop-in and needs no further migration.
+    """
+    submission = models.ForeignKey(
+        Submission, on_delete=models.CASCADE, related_name='authorships')
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='authorships',
+        help_text='Linked account, when this co-author is a registered user.')
+    full_name = models.CharField(max_length=255, blank=True, default='')
+    email = models.EmailField(blank=True, default='')
+    affiliation = models.CharField(max_length=255, blank=True, default='')
+    orcid = models.CharField(max_length=50, blank=True, default='')
+    order = models.PositiveIntegerField(default=0)
+    is_corresponding = models.BooleanField(default=False)
+    role = models.CharField(
+        max_length=255, blank=True, default='',
+        help_text="Contribution / CRediT role(s), e.g. 'Conceptualization, Writing'.")
+    confirmation_status = models.CharField(
+        max_length=20, choices=AuthorConfirmationStatus.choices,
+        default=AuthorConfirmationStatus.UNREGISTERED)
+    confirmation_token = models.UUIDField(default=uuid.uuid4, editable=False)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['order', 'id']
+        indexes = [models.Index(fields=['submission', 'order'])]
+
+    def __str__(self):
+        return f'{self.display_name} on submission {self.submission_id}'
+
+    @property
+    def display_name(self):
+        if self.user_id:
+            return self.user.display_name
+        return self.full_name or self.email or 'Unnamed author'
+
+    @property
+    def display_affiliation(self):
+        if self.affiliation:
+            return self.affiliation
+        if self.user_id:
+            try:
+                return self.user.profile.institution
+            except Exception:
+                return ''
+        return ''
+
+
 class SubmissionRevision(models.Model):
     submission = models.ForeignKey(Submission, on_delete=models.CASCADE, related_name='revisions')
     version = models.PositiveIntegerField(default=1)

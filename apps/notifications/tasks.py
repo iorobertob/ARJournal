@@ -1604,3 +1604,57 @@ def notify_editor_removed(editor_pk, submission_title, role_label):
         )
     except Exception:
         pass
+
+
+@shared_task
+def notify_coauthor_invitation(author_pk):
+    """Ask a listed co-author to confirm (or decline) their authorship.
+
+    Multi-author Stage 2. Sent for a SubmissionAuthor that has an email, whether
+    or not it is linked to an account. The confirm/decline page is token-based
+    and needs no login, since many co-authors will not have accounts. The flow
+    is non-blocking — the submission proceeds regardless of the response.
+    """
+    from django.urls import reverse
+    from apps.submissions.models import SubmissionAuthor
+
+    author = SubmissionAuthor.objects.select_related('submission', 'submission__author').get(pk=author_pk)
+    to = (author.email or '').strip()
+    if not to:
+        return
+
+    sub = author.submission
+    submitter = sub.author.display_name if sub.author_id else 'The submitting author'
+    title = sub.title
+    listed_as = author.role or 'Co-author'
+    confirm_url = f'{_site_url()}{reverse("confirm_coauthor", args=[author.confirmation_token])}'
+
+    subject = f'Please confirm your authorship — "{title[:80]}"'
+
+    html_body = (
+        _greeting(author.display_name)
+        + _p(f'{_e(submitter)} has listed you as a co-author on a submission to '
+             '<strong>inACT: Journal on Artistic Research</strong>. Before it goes '
+             'forward, please confirm that you agree to be listed as an author.')
+        + _detail_box('Article', title)
+        + _detail_box('Listed as', listed_as)
+        + _btn(confirm_url, 'Review & confirm authorship')
+        + _p('If you do not recognise this submission, you can decline on the same '
+             'page, or simply ignore this email — no account is required.')
+        + _signature()
+    )
+
+    plain = (
+        f'Dear {author.display_name},\n\n'
+        f'{submitter} has listed you as a co-author on a submission to inACT: '
+        f'Journal on Artistic Research. Before it goes forward, please confirm that '
+        f'you agree to be listed as an author.\n\n'
+        f'Article: {title}\n'
+        f'Listed as: {listed_as}\n\n'
+        f'Review & confirm (or decline): {confirm_url}\n\n'
+        f'If you do not recognise this submission you can decline on the same page, '
+        f'or simply ignore this email. No account is required.\n\n'
+        f'Warm regards,\nThe inACT Editorial Office'
+    )
+
+    _send(to, subject, plain, html_body)

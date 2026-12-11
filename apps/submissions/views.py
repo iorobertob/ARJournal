@@ -361,6 +361,24 @@ def article_preview(request, pk):
     })
 
 
+def _invite_coauthor(request, author):
+    """Send (or resend) the authorship-confirmation email and mark the co-author
+    PENDING. Non-fatal: a mail failure is surfaced as a warning and leaves the
+    row in place, keeping author management non-blocking."""
+    from .models import AuthorConfirmationStatus
+    try:
+        from apps.notifications.tasks import notify_coauthor_invitation
+        notify_coauthor_invitation(author.pk)
+        author.confirmation_status = AuthorConfirmationStatus.PENDING
+        author.save(update_fields=['confirmation_status', 'updated_at'])
+        return True
+    except Exception:
+        messages.warning(request,
+            f'Could not send the invitation to {author.email} right now — '
+            'use "Resend invitation" to try again later.')
+        return False
+
+
 @login_required
 def manage_authors(request, pk):
     """Stage 1 of multi-author support: the submitter manages the byline list of
@@ -408,7 +426,7 @@ def manage_authors(request, pk):
                 linked = User.objects.filter(email__iexact=email).first() if email else None
                 existing_orders = list(sub.authorships.values_list('order', flat=True))
                 next_order = (max(existing_orders) + 1) if existing_orders else 0
-                SubmissionAuthor.objects.create(
+                new_author = SubmissionAuthor.objects.create(
                     submission=sub,
                     user=linked,
                     full_name=full_name or (linked.display_name if linked else ''),
@@ -416,10 +434,15 @@ def manage_authors(request, pk):
                     affiliation=affiliation,
                     orcid=orcid or (linked.orcid_id if linked else ''),
                     order=next_order,
-                    confirmation_status=(AuthorConfirmationStatus.PENDING if linked
-                                         else AuthorConfirmationStatus.UNREGISTERED),
+                    confirmation_status=AuthorConfirmationStatus.UNREGISTERED,
                 )
-                messages.success(request, f'Added {full_name or email} to the author list.')
+                label = full_name or email
+                if email and _invite_coauthor(request, new_author):
+                    messages.success(request, f'Added {label} and emailed them to confirm authorship.')
+                elif email:
+                    messages.success(request, f'Added {label}.')
+                else:
+                    messages.success(request, f'Added {label}. Add an email to invite them to confirm authorship.')
         elif action == 'remove':
             a = sub.authorships.filter(pk=request.POST.get('author_id')).first()
             if a and a.user_id == sub.author_id:
@@ -445,12 +468,47 @@ def manage_authors(request, pk):
                 sub.authorships.update(is_corresponding=False)
                 a.is_corresponding = True
                 a.save(update_fields=['is_corresponding', 'updated_at'])
+        elif action == 'invite':
+            a = sub.authorships.filter(pk=request.POST.get('author_id')).first()
+            if a and a.email and _invite_coauthor(request, a):
+                messages.success(request, f'Invitation sent to {a.email}.')
+            elif a and not a.email:
+                messages.error(request, 'Add an email for this co-author before inviting them.')
         return redirect('manage_authors', pk=sub.pk)
 
     return render(request, 'author/authors.html', {
         'submission': sub,
         'authors': sub.authorships.select_related('user').all(),
         'can_edit': editable,
+    })
+
+
+def confirm_coauthor(request, token):
+    """Public, token-based authorship confirmation for a listed co-author.
+
+    No login required — many co-authors have no account. Discloses only the
+    article title and who listed them. Non-blocking: the accept/decline response
+    is recorded but never gates the submission.
+    """
+    from .models import SubmissionAuthor, AuthorConfirmationStatus
+    author = get_object_or_404(
+        SubmissionAuthor.objects.select_related('submission', 'submission__author'),
+        confirmation_token=token)
+
+    if request.method == 'POST':
+        decision = request.POST.get('decision')
+        if decision in ('accept', 'decline'):
+            author.confirmation_status = (AuthorConfirmationStatus.ACCEPTED if decision == 'accept'
+                                          else AuthorConfirmationStatus.DECLINED)
+            author.confirmed_at = timezone.now()
+            author.save(update_fields=['confirmation_status', 'confirmed_at', 'updated_at'])
+        return redirect('confirm_coauthor', token=token)
+
+    sub = author.submission
+    return render(request, 'author/confirm_coauthor.html', {
+        'author': author,
+        'submission': sub,
+        'submitter': sub.author.display_name if sub.author_id else 'the submitting author',
     })
 
 

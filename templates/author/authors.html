@@ -71,6 +71,12 @@
                 <button type="submit" class="btn btn--secondary">Set corresponding</button>
               </form>
               {% endif %}
+              {% if a.email and a.confirmation_status != 'accepted' %}
+              <form method="post" style="display:inline;">{% csrf_token %}
+                <input type="hidden" name="action" value="invite"><input type="hidden" name="author_id" value="{{ a.pk }}">
+                <button type="submit" class="btn btn--secondary">{% if a.confirmation_status == 'pending' %}Resend invitation{% else %}Send invitation{% endif %}</button>
+              </form>
+              {% endif %}
               {% if a.user_id != submission.author_id %}
               <form method="post" style="display:inline;"
                     data-confirm="Remove {{ a.display_name }} from the author list?" data-confirm-ok="Remove">{% csrf_token %}

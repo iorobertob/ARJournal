@@ -16,6 +16,19 @@
 
   <div class="editorial-detail__meta">
     <p><strong>Author</strong> {{ submission.author.display_name }} ({{ submission.author.email }})</p>
+    {% with coauthors=submission.authorships.all %}
+    {% if coauthors|length > 1 %}
+    <p><strong>Authors (byline)</strong></p>
+    <ol style="margin:var(--spacing-1) 0 var(--spacing-2) var(--spacing-6);padding:0;">
+      {% for a in coauthors %}
+      <li style="margin-bottom:var(--spacing-1);">
+        {{ a.display_name }}{% if a.is_corresponding %} <span class="filter-tag">Corresponding</span>{% endif %}
+        — <span style="color:{% if a.confirmation_status == 'accepted' %}#16a34a{% elif a.confirmation_status == 'declined' %}#b91c1c{% else %}var(--color-muted){% endif %};">{{ a.get_confirmation_status_display }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+    {% endwith %}
     <p><strong>Type</strong> {{ submission.get_article_type_display }}</p>
     <p><strong>Submitted</strong> {{ submission.submission_date|date:"d M Y"|default:"—" }}</p>
     {% if submission.keywords %}<p><strong>Keywords</strong> {{ submission.keywords|join:", " }}</p>{% endif %}

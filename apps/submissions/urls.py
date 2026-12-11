@@ -19,6 +19,8 @@ urlpatterns = [
     path('submission/<int:pk>/preview/', views.article_preview, name='author_article_preview'),
     # Multi-author byline management (co-authors / contributors)
     path('submission/<int:pk>/authors/', views.manage_authors, name='manage_authors'),
+    # Public token-based authorship confirmation (no login — co-authors may have no account)
+    path('coauthor/<uuid:token>/', views.confirm_coauthor, name='confirm_coauthor'),
     # Correction after screening return (single step)
     path('submit/<int:pk>/correct/', views.resubmit_after_screening, name='resubmit_after_screening'),
     # Resubmission wizard (post-review revision)

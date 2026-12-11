@@ -22,6 +22,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the published article, Crossref deposit and blind-review redaction from this
   list (Stage 3). Until then the list is editorial-facing only and does not change
   the public page.
+- **Multi-author submissions — Stage 2 (co-author confirmation).** Adding a
+  co-author with an email now sends them a tokenised invitation to confirm (or
+  decline) their authorship at `/author/coauthor/<token>/` — a public page that
+  needs no login, since co-authors may have no account, and discloses only the
+  article title and who listed them. The author UI shows each co-author's status
+  and offers "Send / Resend invitation"; the editorial submission detail lists the
+  byline with per-author confirmation status. Deliberately **non-blocking** — the
+  submission proceeds regardless of responses (a failed invite email is a
+  non-fatal warning, not an error). ORCID stays optional. New task
+  `notify_coauthor_invitation`. *Still to come (Stage 3):* the confirmed byline on
+  the public article, Crossref deposit and blind-review redaction from this list.
 - **Author article preview.** Authors can preview the fully rendered article —
   as it will look when published, including the auto-generated References list —
   at `/author/submission/<id>/preview/`, from the submission detail page and the

@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Missing-file check for LaTeX submissions.** The LaTeX path uploads the
+  `.tex` on the Manuscript step but figures and the `.bib` on the separate
+  Media & References step — easy to miss, leaving an article that renders with
+  broken figures and bare cite keys. New `apps/submissions/manuscript_check.py`
+  parses the manuscript for the files it references (`\ARJfigure` / `\ARJlogo` /
+  `\ARJvideo` / `\ARJaudio`, and whether a bibliography is expected) and compares
+  against the uploaded assets (filename match mirrors the renderer: exact, then
+  case-insensitive). Step 3 now shows, and live-updates, which referenced files
+  are still missing (or confirms all are present); Step 4 blocks submission when
+  files are missing unless the author explicitly ticks "submit anyway" — a
+  warning, not a trap. Applies to LaTeX submissions only.
 - **Multi-author submissions — Stage 1 (byline model + management UI).** New
   `SubmissionAuthor` model records the ordered list of co-authors/contributors on
   a submission, distinct from `Submission.author` (the submitter/owner). Each row

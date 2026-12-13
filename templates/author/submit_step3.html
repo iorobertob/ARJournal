@@ -72,6 +72,24 @@
     </div>
 
     <div id="assets-section">
+      {% if asset_check.has_issues %}
+      <div style="padding:var(--spacing-4) var(--spacing-6);background:#fffbeb;border:1px solid #fde68a;border-radius:6px;margin-bottom:var(--spacing-4);">
+        <p style="margin:0 0 var(--spacing-2);font-weight:600;">Some referenced files are not yet uploaded</p>
+        {% if asset_check.missing_media %}
+        <p style="margin:0 0 var(--spacing-1);font-size:var(--size-sm);">Your manuscript references these files — upload them so the figures/media appear in your article:</p>
+        <ul style="margin:0 0 var(--spacing-2) var(--spacing-6);">
+          {% for fn in asset_check.missing_media %}<li><code style="font-size:var(--size-sm);">{{ fn }}</code></li>{% endfor %}
+        </ul>
+        {% endif %}
+        {% if asset_check.missing_bib %}
+        <p style="margin:0;font-size:var(--size-sm);">No bibliography (<code>.bib</code>) file uploaded — the <strong>References</strong> section will show only cite keys until you add it.</p>
+        {% endif %}
+      </div>
+      {% elif asset_check.applicable %}
+      <div style="padding:var(--spacing-3) var(--spacing-6);background:#f0fdf4;border:1px solid #86efac;border-radius:6px;margin-bottom:var(--spacing-4);font-size:var(--size-sm);">
+        All files referenced by your manuscript have been uploaded.
+      </div>
+      {% endif %}
       {% if assets %}
       <h3 style="font-size:var(--size-sm);font-weight:600;margin-bottom:var(--spacing-2);">Uploaded files</h3>
       <table class="assets-table">

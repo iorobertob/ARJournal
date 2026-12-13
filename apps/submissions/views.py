@@ -117,8 +117,10 @@ def new_submission_step3(request, pk, rev):
         if request.POST.get('done'):
             return redirect('submission_step4', pk=sub.pk, rev=revision.pk)
     assets = revision.assets.all()
+    from .manuscript_check import check_missing_assets
     return render(request, 'author/submit_step3.html', {
-        'submission': sub, 'revision': revision, 'assets': assets
+        'submission': sub, 'revision': revision, 'assets': assets,
+        'asset_check': check_missing_assets(revision),
     })
 
 
@@ -258,7 +260,24 @@ def new_submission_step4(request, pk, rev):
     """Step 4: Declarations and submit."""
     sub = get_object_or_404(Submission, pk=pk, author=request.user)
     revision = get_object_or_404(SubmissionRevision, pk=rev, submission=sub)
+    from .manuscript_check import check_missing_assets
     if request.method == 'POST':
+        # Completeness guard: if the manuscript references files that were never
+        # uploaded (figures / media / .bib), don't let the author submit an
+        # incomplete package unknowingly. They can still proceed by explicitly
+        # acknowledging — this warns, it doesn't trap.
+        check = check_missing_assets(revision)
+        if check['has_issues'] and not request.POST.get('acknowledge_missing'):
+            # Echo the typed declarations back without persisting them.
+            sub.funding_statement = request.POST.get('funding', sub.funding_statement)
+            sub.conflict_of_interest = request.POST.get('conflict_of_interest', sub.conflict_of_interest)
+            sub.ai_use_statement = request.POST.get('ai_use_statement', sub.ai_use_statement)
+            messages.error(request,
+                'Some files your manuscript references have not been uploaded. '
+                'Please add them on the Media & References step, or tick the box below to submit without them.')
+            return render(request, 'author/submit_step4.html', {
+                'submission': sub, 'revision': revision, 'asset_check': check,
+            })
         sub.funding_statement = request.POST.get('funding', sub.funding_statement)
         sub.conflict_of_interest = request.POST.get('conflict_of_interest', sub.conflict_of_interest)
         sub.ai_use_statement = request.POST.get('ai_use_statement', sub.ai_use_statement)
@@ -275,7 +294,8 @@ def new_submission_step4(request, pk, rev):
         messages.success(request, 'Submission received! You will receive a confirmation email.')
         return redirect('author_dashboard')
     return render(request, 'author/submit_step4.html', {
-        'submission': sub, 'revision': revision
+        'submission': sub, 'revision': revision,
+        'asset_check': check_missing_assets(revision),
     })
 
 

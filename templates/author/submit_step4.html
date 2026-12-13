@@ -25,12 +25,35 @@
     </div>
     <div class="form__group">
       <label class="form__label" for="ai_use_statement">AI Use Statement</label>
-      <textarea class="form__textarea" id="ai_use_statement" name="ai_use_statement" rows="3" placeholder="Describe any use of AI tools in the preparation of this manuscript, or write 'None.'"></textarea>
+      <textarea class="form__textarea" id="ai_use_statement" name="ai_use_statement" rows="3" placeholder="Describe any use of AI tools in the preparation of this manuscript, or write 'None.'">{{ submission.ai_use_statement }}</textarea>
     </div>
     <div class="form__group form__group--checkbox">
       <input type="checkbox" id="originality_confirmed" name="originality_confirmed" required>
       <label for="originality_confirmed">I confirm this submission is original work and has not been published elsewhere, nor is it under consideration elsewhere.</label>
     </div>
+
+    {% if asset_check.has_issues %}
+    <div style="padding:var(--spacing-4) var(--spacing-6);background:#fffbeb;border:1px solid #fde68a;border-radius:6px;margin-bottom:var(--spacing-4);">
+      <p style="margin:0 0 var(--spacing-2);font-weight:600;">Referenced files are missing from your submission</p>
+      {% if asset_check.missing_media %}
+      <p style="margin:0 0 var(--spacing-1);font-size:var(--size-sm);">These files are referenced by your manuscript but were not uploaded, so they will not appear in your published article:</p>
+      <ul style="margin:0 0 var(--spacing-2) var(--spacing-6);">
+        {% for fn in asset_check.missing_media %}<li><code style="font-size:var(--size-sm);">{{ fn }}</code></li>{% endfor %}
+      </ul>
+      {% endif %}
+      {% if asset_check.missing_bib %}
+      <p style="margin:0 0 var(--spacing-2);font-size:var(--size-sm);">No bibliography (<code>.bib</code>) file was uploaded — the <strong>References</strong> section will show only cite keys.</p>
+      {% endif %}
+      <p style="margin:0 0 var(--spacing-3);font-size:var(--size-sm);">
+        <a href="{% url 'submission_step3' submission.pk revision.pk %}">← Go back to Media &amp; References to add them</a>
+      </p>
+      <div class="form__group form__group--checkbox" style="margin:0;">
+        <input type="checkbox" id="acknowledge_missing" name="acknowledge_missing">
+        <label for="acknowledge_missing">I understand these files are missing and want to submit anyway.</label>
+      </div>
+    </div>
+    {% endif %}
+
     <div class="form__actions">
       {% if revision.source_type == 'wysiwyg' %}
       <a href="{% url 'submission_step2_wysiwyg' submission.pk %}" class="btn btn--secondary">← Back to editor</a>
